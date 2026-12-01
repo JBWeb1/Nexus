@@ -7,6 +7,7 @@ import { parseExpenseSpreadsheet, parseSigned } from '../src/server/services/imp
 import { readReceipt, normaliseReading } from '../src/server/services/receiptService';
 import { receiptLines } from '../src/server/controllers/receiptsController';
 import { dueStage, reminderText } from '../src/server/services/reminderService';
+import { calculatePay, threshold, TAX_TABLES, taxOnAnnual, emp201DueDate, ageAtYearEnd, medicalCredit } from '../src/server/services/payrollTax';
 import { appFiles, clearAppFilesCache, downloadsRepo } from '../src/server/services/appDownloads';
 import { geocode } from '../src/server/services/geocodeService';
 import { jwtSecret, weakSecret } from '../src/server/utils/auth';
@@ -135,6 +136,23 @@ const throws = (f: () => void) => { try { f(); return false; } catch (e: any) { 
     clearAppFilesCache(); ok('no apps release yet: the page still works, with browser install only', (await appFiles(rel([], 404))).length === 0);
     clearAppFilesCache(); ok('GitHub unreachable: no crash', (await appFiles((async () => { throw new Error('offline'); }) as any)).length === 0);
     clearAppFilesCache();
+  }
+
+  console.log('Payroll tax (SARS tables)');
+  {
+    const T7 = TAX_TABLES[2027], T6 = TAX_TABLES[2026];
+    ok('2027 tax thresholds match SARS: R99 000 / R153 250 / R171 300', threshold(30, T7) === 99000 && threshold(70, T7) === 153250 && threshold(80, T7) === 171300);
+    ok('2026 tax thresholds match SARS: R95 750 / R148 217 / R165 689', threshold(30, T6) === 95750 && threshold(70, T6) === 148217 && threshold(80, T6) === 165689);
+    ok('bracket base amounts match the SARS table (R44 118, R79 998, R125 599, R185 215, R259 783, R666 339)', [245100, 383100, 530200, 695800, 887000, 1878600].map((x) => Math.round(taxOnAnnual(x, T7))).join() === '44118,79998,125599,185215,259783,666339');
+    const p30 = calculatePay({ date: '2026-11-25', salary: 30000 });
+    ok('R30 000 a month (2027): PAYE R4 681, UIF R177.12, net R25 141.88', p30.paye === 4681 && p30.uifEmployee === 177.12 && p30.net === 25141.88, p30);
+    ok('at the threshold (R8 250 a month) no PAYE is due', calculatePay({ date: '2026-11-25', salary: 8250 }).paye === 0);
+    ok('medical credit: R376 + R376 + R254 for three people; it cannot make PAYE negative', medicalCredit(3, T7) === 1006 && calculatePay({ date: '2026-11-25', salary: 9000, medicalMembers: 4 }).paye === 0);
+    ok('people 65 and older get the secondary rebate (age on the last day of the tax year)', ageAtYearEnd('1961-12-01', 2027) === 65 && calculatePay({ date: '2026-11-25', salary: 12000, birthDate: '1961-12-01' }).paye === 0 && calculatePay({ date: '2026-11-25', salary: 12000, birthDate: '1990-01-01' }).paye > 0);
+    ok('a pay date in February 2026 uses the 2026 table', calculatePay({ date: '2026-02-25', salary: 30000 }).taxYear === 2026);
+    ok('UIF is capped at R177.12 and can be switched off; SDL only when registered', calculatePay({ date: '2026-11-25', salary: 50000 }).uifEmployee === 177.12 && calculatePay({ date: '2026-11-25', salary: 50000, uifExempt: true }).uifEmployee === 0 && calculatePay({ date: '2026-11-25', salary: 50000 }).sdl === 0 && calculatePay({ date: '2026-11-25', salary: 50000, sdlRegistered: true }).sdl === 500);
+    ok('retirement contributions are capped at 27.5% of pay', calculatePay({ date: '2026-11-25', salary: 10000, retirement: 5000 }).retirementDeductible === 2750);
+    ok('EMP201 is due on the 7th, or the Friday before when the 7th is a weekend', emp201DueDate('2026-11-01') === '2026-12-07' && emp201DueDate('2027-02-01') === '2027-03-05');
   }
 
   console.log('Secrets and API keys');

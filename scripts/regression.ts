@@ -530,6 +530,52 @@ const near = (a, b) => Math.abs(a - b) < 0.005;
     ok('removing a pin', (await call('DELETE', `/api/contacts/${supC.id}/location`, ta)).body.location?.latitude === null);
   }
 
+  console.log('Payroll');
+  {
+    const P = await reg('P'); const tp = P.token;
+    ok('payroll settings show the SARS tax threshold for this year', (await call('GET', '/api/payroll/settings', tp)).body.settings?.taxThreshold > 90000);
+    ok('a PAYE reference must look real', (await call('PATCH', '/api/payroll/settings', tp, { payeReference: '123' })).status === 400);
+    await call('PATCH', '/api/payroll/settings', tp, { sdlRegistered: true, payeReference: '7123456789' });
+    const e1 = await call('POST', '/api/employees', tp, { name: 'Thandi Mokoena', startDate: '2026-01-01', salary: 30000, email: 'thandi@test.co.za', idNumber: '9005125800087', taxNumber: '0123456789', medicalMembers: 2, medicalAid: 2500, retirement: 1500, bankName: 'FNB', bankAccount: '62001234567' });
+    ok('add an employee (birth date read from the ID number)', e1.status === 201 && e1.body.employee.birthDate?.slice(0, 10) === '1990-05-12', JSON.stringify(e1.body));
+    const e2 = (await call('POST', '/api/employees', tp, { name: 'Sipho Dlamini', startDate: '2026-11-01', salary: 8000 })).body.employee;
+    await call('POST', '/api/employees', tp, { name: 'Left Last Year', startDate: '2025-01-01', endDate: '2025-12-31', salary: 9000 });
+    ok('invalid ID numbers are refused', (await call('POST', '/api/employees', tp, { name: 'X', startDate: '2026-01-01', salary: 1, idNumber: '123' })).status === 400);
+    const pv = (await call('POST', '/api/payroll/preview', tp, { salary: 30000, date: '2026-11-25' })).body.result;
+    ok('salary calculator: R30 000 a month pays R4 681 PAYE and R177.12 UIF (2027 tax year)', pv.paye === 4681 && pv.uifEmployee === 177.12 && pv.taxYear === 2027, JSON.stringify(pv));
+    const run = await call('POST', '/api/pay-runs', tp, { period: '2026-11', payDate: '2026-11-25' });
+    ok('a pay run includes only people employed that month', run.status === 201 && run.body.payslips.length === 2, JSON.stringify(run.body).slice(0, 300));
+    const st = run.body.payslips.find((x) => x.employeeName === 'Thandi Mokoena'), sp = run.body.payslips.find((x) => x.employeeName === 'Sipho Dlamini');
+    // R30 000 less R1 500 pension = R28 500 taxable (R342 000 a year): R4 291 PAYE a month before credits, less R752 medical credit = R3 539
+    ok('PAYE after the pension deduction and the medical tax credit', st.paye === 3539 && st.medicalCredit === 752 && st.retirementDeductible === 1500 && st.uifEmployee === 177.12 && st.sdl === 300, JSON.stringify(st));
+    ok('net pay = gross less PAYE, UIF, pension and medical aid', st.net === 30000 - 3539 - 177.12 - 1500 - 2500, String(st.net));
+    ok('below the tax threshold: no PAYE, UIF still applies', sp.paye === 0 && sp.uifEmployee === 80, JSON.stringify(sp));
+    ok('only one pay run per month', (await call('POST', '/api/pay-runs', tp, { period: '2026-11' })).status === 409);
+    const upd = await call('PATCH', `/api/pay-runs/${run.body.payRun.id}/payslips/${st.id}`, tp, { bonus: 30000 });
+    const st2 = upd.body.payslips.find((x) => x.id === st.id);
+    ok('a bonus is taxed at the marginal rate in the month it is paid', upd.status === 200 && st2.gross === 60000 && st2.paye > st.paye + 7000, JSON.stringify(st2));
+    const ap = await call('POST', `/api/pay-runs/${run.body.payRun.id}/approve`, tp);
+    ok('approving posts the salary journal', ap.status === 200 && ap.body.payRun.status === 'POSTED', JSON.stringify(ap.body).slice(0, 300));
+    ok('an approved pay run cannot be edited or deleted', (await call('PATCH', `/api/pay-runs/${run.body.payRun.id}/payslips/${st.id}`, tp, { bonus: 1 })).status === 409 && (await call('DELETE', `/api/pay-runs/${run.body.payRun.id}`, tp)).status === 409);
+    const tbp = (await call('GET', '/api/reports/trial-balance?asOf=2026-11-30', tp)).body; const row = (code) => tbp.rows.find((x) => x.code === code) || { debit: 0, credit: 0 };
+    const R = ap.body.payRun;
+    ok('the books balance and the payroll liabilities match the pay run', tbp.balanced && row('2130').credit === R.paye && row('2140').credit === R.uif && row('2150').credit === R.sdl && row('2160').credit === R.net && row('6000').debit === R.gross, JSON.stringify([R, row('2130'), row('2140'), row('2160'), row('6000')]));
+    ok('EMP201 total = PAYE + UIF + SDL, due on the 7th', R.emp201.total === Math.round((R.paye + R.uif + R.sdl) * 100) / 100 && R.emp201.due === '2026-12-07', JSON.stringify(R.emp201));
+    const pb = (await call('POST', '/api/bank-accounts', tp, { name: 'Payroll bank', openingBalance: 0 })).body.bankAccount;
+    const paid = await call('POST', `/api/pay-runs/${R.id}/pay`, tp, { bankAccountId: pb.id, date: '2026-11-25' });
+    const emp201 = await call('POST', `/api/pay-runs/${R.id}/emp201`, tp, { bankAccountId: pb.id, date: '2026-11-30' });
+    const tb2 = (await call('GET', '/api/reports/trial-balance?asOf=2026-11-30', tp)).body; const r2 = (code) => tb2.rows.find((x) => x.code === code) || { debit: 0, credit: 0 };
+    ok('paying salaries and the EMP201 clears the liabilities', paid.body.payRun?.status === 'PAID' && emp201.status === 200 && ['2130', '2140', '2150', '2160'].every((c) => r2(c).debit === r2(c).credit) && tb2.balanced, JSON.stringify(['2130', '2140', '2150', '2160'].map(r2)));
+    ok('EMP201 cannot be paid twice', (await call('POST', `/api/pay-runs/${R.id}/emp201`, tp, { bankAccountId: pb.id })).status === 409);
+    const pdf = await fetch(`${BASE}/api/pay-runs/${R.id}/payslips/${st.id}/pdf`, { headers: { Authorization: `Bearer ${tp}` } });
+    ok('payslip PDF downloads', pdf.status === 200 && pdf.headers.get('content-type') === 'application/pdf' && (await pdf.arrayBuffer()).byteLength > 1500);
+    const em = await call('POST', `/api/pay-runs/${R.id}/email`, tp); ok('payslips are emailed to employees who have an email address', em.body.sent === 1 && em.body.skipped === 1, JSON.stringify(em.body));
+    ok('another company cannot see these employees or pay runs', (await call('GET', `/api/pay-runs/${R.id}`, ta)).status === 404 && (await call('GET', '/api/employees', ta)).body.employees.every((x) => x.name !== 'Thandi Mokoena'));
+    const kp = (await call('POST', '/api/api-keys', tp, { name: 'Shop', access: 'WRITE' })).body.key;
+    ok('API keys cannot reach payroll', (await call('GET', '/api/employees', kp)).status === 403);
+    ok('the salary journal is marked as payroll in the ledger', (await call('GET', '/api/books-health', tp)).body.healthy === true);
+  }
+
   console.log('Webhook');
   ok('unsigned paystack webhook -> 401', (await call('POST', '/webhooks/paystack', null, { event: 'charge.success' })).status === 401);
   ok('no token -> 401', (await call('GET', '/api/invoices')).status === 401);

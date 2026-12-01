@@ -78,4 +78,4 @@ async function reversePayment(client, { orgId, paymentId, userId, date }) {
 }
 /** amount_paid includes credit notes, so balances are right everywhere; this picks the label. */
 function invoiceStatusFor(total, paid, credit = 0) { if (paid >= total - 0.005) return credit >= total - 0.005 ? 'CREDITED' : 'PAID'; return paid > 0.005 ? 'PARTIAL' : 'SENT'; }
-export { invoiceStatusFor, recordInvoicePayment, recordBillPayment, reversePayment };
+export { invoiceStatusFor, recordInvoicePayment, recordBillPayment, reversePayment, bankLedgerAccount };

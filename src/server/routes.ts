@@ -37,6 +37,7 @@ import * as keys from './controllers/apiKeysController';
 import { openApi } from './apiSpec';
 import * as pk from './controllers/passkeyController';
 import * as map from './controllers/mapController';
+import * as payroll from './controllers/payrollController';
 import * as sec from './controllers/securityController';
 import * as att from './controllers/attachmentsController';
 import * as sys from './controllers/systemController';
@@ -101,6 +102,13 @@ r.get('/reports/profit-and-loss', h(rep.profitAndLoss)); r.get('/reports/balance
 r.get('/books-health', h(rep.health)); r.get('/reports/aged-receivables', h(rep.agedReceivables)); r.get('/reports/aged-payables', h(rep.agedPayables));
 
 r.post('/import/expenses/preview', h(imp.preview)); r.post('/import/expenses/commit', h(imp.commit));
+// Payroll: salaries are private, so only owners, admins and accountants (and never API keys) can see or run it.
+const PR = requireRole('OWNER', 'ADMIN', 'ACCOUNTANT');
+r.get('/payroll/settings', PR, h(payroll.settings)); r.patch('/payroll/settings', PR, h(payroll.updateSettings)); r.post('/payroll/preview', PR, h(payroll.preview));
+r.get('/employees', PR, h(payroll.listEmployees)); r.post('/employees', PR, h(payroll.createEmployee)); r.get('/employees/:id', PR, h(payroll.getEmployee)); r.patch('/employees/:id', PR, h(payroll.updateEmployee));
+r.get('/pay-runs', PR, h(payroll.listRuns)); r.post('/pay-runs', PR, h(payroll.createRun)); r.get('/pay-runs/:id', PR, h(payroll.getRun)); r.delete('/pay-runs/:id', PR, h(payroll.removeRun));
+r.patch('/pay-runs/:id/payslips/:slipId', PR, h(payroll.updateSlip)); r.post('/pay-runs/:id/recalculate', PR, h(payroll.recalculate)); r.post('/pay-runs/:id/approve', PR, h(payroll.approve));
+r.post('/pay-runs/:id/pay', PR, h(payroll.pay)); r.post('/pay-runs/:id/emp201', PR, h(payroll.payEmp201)); r.get('/pay-runs/:id/payslips/:slipId/pdf', PR, h(payroll.payslipPdf)); r.post('/pay-runs/:id/email', PR, h(payroll.emailPayslips));
 r.get('/map/contacts', h(map.contacts)); r.post('/contacts/:id/locate', h(map.locate)); r.put('/contacts/:id/location', h(map.place)); r.delete('/contacts/:id/location', h(map.clear));
 r.get('/contacts/:id/statement', h(stmt.get)); r.get('/contacts/:id/statement/pdf', h(stmt.pdf)); r.post('/contacts/:id/statement/email', requireRole('OWNER', 'ADMIN', 'ACCOUNTANT'), h(stmt.email));
 r.post('/contacts/:id/portal-link', requireRole('OWNER', 'ADMIN', 'ACCOUNTANT'), h(stmt.portalLink)); r.delete('/contacts/:id/portal-link', requireRole('OWNER', 'ADMIN', 'ACCOUNTANT'), h(stmt.revokePortal));

@@ -75,3 +75,43 @@ function renderStatement(s: any): Promise<Buffer> {
   });
 }
 export { renderStatement };
+
+/** A payslip: employer and employee details, earnings, deductions, employer contributions and net pay. */
+function renderPayslip({ org, run, slip, employee }: any): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const pdf = new PDFDocument({ size: 'A4', margin: 50 }); const chunks = [];
+    pdf.on('data', (c) => chunks.push(c)); pdf.on('end', () => resolve(Buffer.concat(chunks))); pdf.on('error', reject);
+    const ink = '#14212F', soft = '#5b6670', gold = '#B8932B', R = (n) => fmt(n);
+    const month = new Date(String(run.period).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-ZA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    pdf.fillColor(ink).font('Helvetica-Bold').fontSize(18).text(org.name, 50, 50);
+    pdf.font('Helvetica').fontSize(9).fillColor(soft);
+    [org.registration_number && `Reg: ${org.registration_number}`, org.paye_reference && `PAYE ref: ${org.paye_reference}`, org.address].filter(Boolean).forEach((t) => pdf.text(String(t), { width: 260 }));
+    pdf.font('Helvetica-Bold').fontSize(22).fillColor(gold).text('PAYSLIP', 330, 50, { width: 215, align: 'right' });
+    pdf.font('Helvetica').fontSize(10).fillColor(ink).text(month, 330, 80, { width: 215, align: 'right' }).text(`Paid: ${String(run.pay_date).slice(0, 10)}`, { width: 215, align: 'right' });
+    let y = Math.max(pdf.y, 130) + 14; pdf.moveTo(50, y).lineTo(545, y).strokeColor('#d8d2c2').stroke(); y += 12;
+    pdf.font('Helvetica-Bold').fontSize(9).fillColor(soft).text('EMPLOYEE', 50, y); pdf.font('Helvetica').fontSize(11).fillColor(ink).text(slip.employee_name, 50, y + 13);
+    pdf.fontSize(9).fillColor(soft);
+    [employee?.job_title, employee?.employee_number && `Employee no: ${employee.employee_number}`, employee?.tax_number && `Tax no: ${employee.tax_number}`].filter(Boolean).forEach((t) => pdf.text(String(t), { width: 240 }));
+    pdf.text(`Tax year ${slip.tax_year - 1}/${String(slip.tax_year).slice(2)}`, 330, y + 13, { width: 215, align: 'right' });
+    y = Math.max(pdf.y, y + 50) + 16;
+    const section = (title: string, rows: [string, number][], total: [string, number]) => {
+      pdf.rect(50, y, 495, 20).fill('#EFE9DA'); pdf.fillColor(ink).font('Helvetica-Bold').fontSize(9).text(title, 56, y + 6); y += 26; pdf.font('Helvetica').fontSize(10);
+      rows.filter(([, v]) => Number(v) !== 0).forEach(([l, v]) => { pdf.fillColor(ink).text(l, 56, y, { width: 300 }); pdf.text(R(v), 380, y, { width: 160, align: 'right' }); y += 17; });
+      pdf.moveTo(56, y).lineTo(545, y).strokeColor('#e6e0d0').lineWidth(0.5).stroke(); y += 5;
+      pdf.font('Helvetica-Bold').text(total[0], 56, y, { width: 300 }); pdf.text(R(total[1]), 380, y, { width: 160, align: 'right' }); y += 24;
+    };
+    section('EARNINGS', [['Basic salary', slip.salary], ['Overtime', slip.overtime], ['Allowances', slip.allowances], ['Bonus', slip.bonus]], ['Gross pay', slip.gross]);
+    section('DEDUCTIONS', [['PAYE (income tax)', slip.paye], ['UIF (1%)', slip.uif_employee], ['Retirement fund', slip.retirement], ['Medical aid', slip.medical_aid], ['Other deductions', slip.other_deductions]],
+      ['Total deductions', Number(slip.paye) + Number(slip.uif_employee) + Number(slip.retirement) + Number(slip.medical_aid) + Number(slip.other_deductions)]);
+    pdf.rect(50, y, 495, 34).fill('#14212F'); pdf.fillColor('#fff').font('Helvetica-Bold').fontSize(13).text('NET PAY', 60, y + 11); pdf.text(R(slip.net), 380, y + 11, { width: 155, align: 'right' }); y += 50;
+    pdf.font('Helvetica-Bold').fontSize(9).fillColor(soft).text('PAID BY THE EMPLOYER (NOT DEDUCTED)', 50, y); y += 14; pdf.font('Helvetica').fontSize(9.5).fillColor(ink);
+    [['UIF employer contribution (1%)', slip.uif_employer], ['Skills Development Levy (1%)', slip.sdl], ['Medical scheme fees tax credit applied', slip.medical_credit]].filter(([, v]) => Number(v) !== 0)
+      .forEach(([l, v]) => { pdf.text(String(l), 56, y, { width: 300 }); pdf.text(R(v), 380, y, { width: 160, align: 'right' }); y += 15; });
+    y += 8; pdf.font('Helvetica-Bold').fontSize(9).fillColor(soft).text('TAX DETAILS', 50, y); y += 14; pdf.font('Helvetica').fontSize(9.5).fillColor(ink);
+    [['Taxable pay this month', slip.taxable], ['Retirement contribution allowed against tax', slip.retirement_deductible]].forEach(([l, v]) => { pdf.text(String(l), 56, y, { width: 300 }); pdf.text(R(v), 380, y, { width: 160, align: 'right' }); y += 15; });
+    if (employee?.bank_account) { y += 8; pdf.font('Helvetica').fontSize(9).fillColor(soft).text(`Paid into: ${employee.bank_name || 'bank'} account ending ${String(employee.bank_account).slice(-4)}`, 50, y); }
+    pdf.font('Helvetica').fontSize(8).fillColor(soft).text('PAYE, UIF and SDL worked out with the SARS tables for this tax year. Please tell your employer about any error.', 50, 780, { width: 495, align: 'center' });
+    pdf.end();
+  });
+}
+export { renderPayslip };

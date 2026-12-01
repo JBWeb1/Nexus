@@ -47,6 +47,7 @@ model Account {
   purchaseOrderLinesByAccountId PurchaseOrderLine[] @relation("purchase_order_lines_account_id")
   quoteLinesByAccountId QuoteLine[] @relation("quote_lines_account_id")
   recurringInvoiceLinesByAccountId RecurringInvoiceLine[] @relation("recurring_invoice_lines_account_id")
+  shopConnectionsByAccountId ShopConnection[] @relation("shop_connections_account_id")
   @@unique([organizationId, code])
   @@map("accounts")
 }
@@ -79,6 +80,45 @@ model ApiKey {
   organizationRel Organization @relation("api_keys_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@unique([keyHash])
   @@map("api_keys")
+}
+
+model AppDelivery {
+  id String @id @default(dbgenerated("gen_id('dlv'::text)"))
+  organizationId String @map("organization_id")
+  endpointId String @map("endpoint_id")
+  event String
+  payload Json
+  status String @default("PENDING")
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  responseCode Int? @map("response_code")
+  error String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt DateTime? @map("sent_at") @db.Timestamptz(6)
+  endpointRel AppEndpoint @relation("app_deliveries_endpoint_id", fields: [endpointId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  organizationRel Organization @relation("app_deliveries_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@map("app_deliveries")
+}
+
+model AppEndpoint {
+  id String @id @default(dbgenerated("gen_id('app'::text)"))
+  organizationId String @map("organization_id")
+  kind String
+  name String
+  targetSealed String @map("target_sealed")
+  targetHint String @map("target_hint")
+  secretSealed String? @map("secret_sealed")
+  events Unsupported("_text")
+  active Boolean @default(true)
+  createdBy String? @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastStatus String? @map("last_status")
+  lastError String? @map("last_error")
+  lastDeliveredAt DateTime? @map("last_delivered_at") @db.Timestamptz(6)
+  createdByRel User? @relation("app_endpoints_created_by", fields: [createdBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  organizationRel Organization @relation("app_endpoints_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  appDeliveriesByEndpointId AppDelivery[] @relation("app_deliveries_endpoint_id")
+  @@map("app_endpoints")
 }
 
 model Attachment {
@@ -119,6 +159,7 @@ model BankAccount {
   organizationRel Organization @relation("bank_accounts_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   bankTransactionsByBankAccountId BankTransaction[] @relation("bank_transactions_bank_account_id")
   paymentsByBankAccountId Payment[] @relation("payments_bank_account_id")
+  shopConnectionsByBankAccountId ShopConnection[] @relation("shop_connections_bank_account_id")
   @@map("bank_accounts")
 }
 
@@ -275,6 +316,32 @@ model CreditNote {
   @@map("credit_notes")
 }
 
+model Employee {
+  id String @id @default(dbgenerated("gen_id('emp'::text)"))
+  organizationId String @map("organization_id")
+  employeeNumber String? @map("employee_number")
+  name String
+  email String?
+  idNumber String? @map("id_number")
+  taxNumber String? @map("tax_number")
+  birthDate DateTime? @map("birth_date") @db.Date
+  startDate DateTime @map("start_date") @db.Date
+  endDate DateTime? @map("end_date") @db.Date
+  jobTitle String? @map("job_title")
+  salary Decimal @db.Decimal(14, 2)
+  retirement Decimal @default(0) @db.Decimal(14, 2)
+  medicalMembers Int @default(0) @map("medical_members")
+  medicalAid Decimal @default(0) @map("medical_aid") @db.Decimal(14, 2)
+  otherDeductions Decimal @default(0) @map("other_deductions") @db.Decimal(14, 2)
+  uifExempt Boolean @default(false) @map("uif_exempt")
+  bankName String? @map("bank_name")
+  bankAccount String? @map("bank_account")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationRel Organization @relation("employees_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payslipsByEmployeeId Payslip[] @relation("payslips_employee_id")
+  @@map("employees")
+}
+
 model FinancialYear {
   id String @id @default(dbgenerated("gen_id('fy'::text)"))
   organizationId String @map("organization_id")
@@ -286,6 +353,21 @@ model FinancialYear {
   journalEntriesByFinancialYearId JournalEntry[] @relation("journal_entries_financial_year_id")
   @@unique([organizationId, startDate])
   @@map("financial_years")
+}
+
+model GoogleConnection {
+  organizationId String @id @map("organization_id")
+  email String?
+  refreshTokenSealed String @map("refresh_token_sealed")
+  folderId String? @map("folder_id")
+  connectedBy String? @map("connected_by")
+  connectedAt DateTime @default(now()) @map("connected_at") @db.Timestamptz(6)
+  lastBackupAt DateTime? @map("last_backup_at") @db.Timestamptz(6)
+  lastBackupFile String? @map("last_backup_file")
+  lastError String? @map("last_error")
+  connectedByRel User? @relation("google_connections_connected_by", fields: [connectedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  organizationRel Organization @relation("google_connections_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@map("google_connections")
 }
 
 model Invitation {
@@ -363,6 +445,7 @@ model Invoice {
   invoiceRemindersByInvoiceId InvoiceReminder[] @relation("invoice_reminders_invoice_id")
   paymentsByInvoiceId Payment[] @relation("payments_invoice_id")
   quotesByConvertedInvoiceId Quote[] @relation("quotes_converted_invoice_id")
+  shopOrdersByInvoiceId ShopOrder[] @relation("shop_orders_invoice_id")
   timeEntriesByInvoiceId TimeEntry[] @relation("time_entries_invoice_id")
   @@unique([organizationId, number])
   @@map("invoices")
@@ -426,6 +509,9 @@ model JournalEntry {
   invoicesByJournalEntryId Invoice[] @relation("invoices_journal_entry_id")
   journalEntriesByReversesEntryId JournalEntry[] @relation("journal_entries_reverses_entry_id")
   journalLinesByJournalEntryId JournalLine[] @relation("journal_lines_journal_entry_id")
+  payRunsByEmp201JournalEntryId PayRun[] @relation("pay_runs_emp201_journal_entry_id")
+  payRunsByJournalEntryId PayRun[] @relation("pay_runs_journal_entry_id")
+  payRunsByPaymentJournalEntryId PayRun[] @relation("pay_runs_payment_journal_entry_id")
   paymentsByJournalEntryId Payment[] @relation("payments_journal_entry_id")
   stockMovementsByJournalEntryId StockMovement[] @relation("stock_movements_journal_entry_id")
   vatPeriodsByJournalEntryId VatPeriod[] @relation("vat_periods_journal_entry_id")
@@ -519,16 +605,23 @@ model Organization {
   remindersEnabled Boolean @default(false) @map("reminders_enabled")
   reminderSchedule Unsupported("_int4") @default(dbgenerated("'{-3,0,7,30}'::integer[]")) @map("reminder_schedule")
   purchaseOrderPrefix String @default("PO") @map("purchase_order_prefix")
+  sdlRegistered Boolean @default(false) @map("sdl_registered")
+  payeReference String? @map("paye_reference")
+  calendarTokenHash String? @map("calendar_token_hash")
   accountsByOrganizationId Account[] @relation("accounts_organization_id")
   activityLogByOrganizationId ActivityLog[] @relation("activity_log_organization_id")
   apiKeysByOrganizationId ApiKey[] @relation("api_keys_organization_id")
+  appDeliveriesByOrganizationId AppDelivery[] @relation("app_deliveries_organization_id")
+  appEndpointsByOrganizationId AppEndpoint[] @relation("app_endpoints_organization_id")
   attachmentsByOrganizationId Attachment[] @relation("attachments_organization_id")
   bankAccountsByOrganizationId BankAccount[] @relation("bank_accounts_organization_id")
   bankRulesByOrganizationId BankRule[] @relation("bank_rules_organization_id")
   billsByOrganizationId Bill[] @relation("bills_organization_id")
   contactsByOrganizationId Contact[] @relation("contacts_organization_id")
   creditNotesByOrganizationId CreditNote[] @relation("credit_notes_organization_id")
+  employeesByOrganizationId Employee[] @relation("employees_organization_id")
   financialYearsByOrganizationId FinancialYear[] @relation("financial_years_organization_id")
+  googleConnectionsByOrganizationId GoogleConnection[] @relation("google_connections_organization_id")
   invitationsByOrganizationId Invitation[] @relation("invitations_organization_id")
   invoiceRemindersByOrganizationId InvoiceReminder[] @relation("invoice_reminders_organization_id")
   invoicesByOrganizationId Invoice[] @relation("invoices_organization_id")
@@ -537,20 +630,26 @@ model Organization {
   membershipsByOrganizationId Membership[] @relation("memberships_organization_id")
   monthClosesByOrganizationId MonthClose[] @relation("month_closes_organization_id")
   notesByOrganizationId Note[] @relation("notes_organization_id")
+  payRunsByOrganizationId PayRun[] @relation("pay_runs_organization_id")
   paymentsByOrganizationId Payment[] @relation("payments_organization_id")
+  payslipsByOrganizationId Payslip[] @relation("payslips_organization_id")
   periodLocksByOrganizationId PeriodLock[] @relation("period_locks_organization_id")
   portalLinksByOrganizationId PortalLink[] @relation("portal_links_organization_id")
   projectsByOrganizationId Project[] @relation("projects_organization_id")
   purchaseOrdersByOrganizationId PurchaseOrder[] @relation("purchase_orders_organization_id")
   quotesByOrganizationId Quote[] @relation("quotes_organization_id")
   recurringInvoicesByOrganizationId RecurringInvoice[] @relation("recurring_invoices_organization_id")
+  shopConnectionsByOrganizationId ShopConnection[] @relation("shop_connections_organization_id")
+  shopOrdersByOrganizationId ShopOrder[] @relation("shop_orders_organization_id")
   stockMovementsByOrganizationId StockMovement[] @relation("stock_movements_organization_id")
   subscriptionPaymentsByOrganizationId SubscriptionPayment[] @relation("subscription_payments_organization_id")
+  suggestionDismissalsByOrganizationId SuggestionDismissal[] @relation("suggestion_dismissals_organization_id")
   tasksByOrganizationId Task[] @relation("tasks_organization_id")
   taxRatesByOrganizationId TaxRate[] @relation("tax_rates_organization_id")
   timeEntriesByOrganizationId TimeEntry[] @relation("time_entries_organization_id")
   usersByOrganizationId User[] @relation("users_organization_id")
   vatPeriodsByOrganizationId VatPeriod[] @relation("vat_periods_organization_id")
+  @@unique([calendarTokenHash])
   @@map("organizations")
 }
 
@@ -581,6 +680,35 @@ model PasswordReset {
   @@map("password_resets")
 }
 
+model PayRun {
+  id String @id @default(dbgenerated("gen_id('pr'::text)"))
+  organizationId String @map("organization_id")
+  period DateTime @db.Date
+  payDate DateTime @map("pay_date") @db.Date
+  status String @default("DRAFT")
+  gross Decimal @default(0) @db.Decimal(14, 2)
+  paye Decimal @default(0) @db.Decimal(14, 2)
+  uif Decimal @default(0) @db.Decimal(14, 2)
+  sdl Decimal @default(0) @db.Decimal(14, 2)
+  net Decimal @default(0) @db.Decimal(14, 2)
+  deductionsToFunds Decimal @default(0) @map("deductions_to_funds") @db.Decimal(14, 2)
+  employerCost Decimal @default(0) @map("employer_cost") @db.Decimal(14, 2)
+  journalEntryId String? @map("journal_entry_id")
+  paymentJournalEntryId String? @map("payment_journal_entry_id")
+  emp201JournalEntryId String? @map("emp201_journal_entry_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  postedAt DateTime? @map("posted_at") @db.Timestamptz(6)
+  paidAt DateTime? @map("paid_at") @db.Timestamptz(6)
+  emp201PaidAt DateTime? @map("emp201_paid_at") @db.Timestamptz(6)
+  emp201JournalEntryRel JournalEntry? @relation("pay_runs_emp201_journal_entry_id", fields: [emp201JournalEntryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  journalEntryRel JournalEntry? @relation("pay_runs_journal_entry_id", fields: [journalEntryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  organizationRel Organization @relation("pay_runs_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  paymentJournalEntryRel JournalEntry? @relation("pay_runs_payment_journal_entry_id", fields: [paymentJournalEntryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payslipsByPayRunId Payslip[] @relation("payslips_pay_run_id")
+  @@unique([organizationId, period])
+  @@map("pay_runs")
+}
+
 model Payment {
   id String @id @default(dbgenerated("gen_id('pay'::text)"))
   organizationId String @map("organization_id")
@@ -603,6 +731,39 @@ model Payment {
   journalEntryRel JournalEntry? @relation("payments_journal_entry_id", fields: [journalEntryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   organizationRel Organization @relation("payments_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@map("payments")
+}
+
+model Payslip {
+  id String @id @default(dbgenerated("gen_id('ps'::text)"))
+  organizationId String @map("organization_id")
+  payRunId String @map("pay_run_id")
+  employeeId String @map("employee_id")
+  employeeName String @map("employee_name")
+  salary Decimal @default(0) @db.Decimal(14, 2)
+  overtime Decimal @default(0) @db.Decimal(14, 2)
+  allowances Decimal @default(0) @db.Decimal(14, 2)
+  bonus Decimal @default(0) @db.Decimal(14, 2)
+  gross Decimal @default(0) @db.Decimal(14, 2)
+  retirement Decimal @default(0) @db.Decimal(14, 2)
+  retirementDeductible Decimal @default(0) @map("retirement_deductible") @db.Decimal(14, 2)
+  medicalMembers Int @default(0) @map("medical_members")
+  medicalAid Decimal @default(0) @map("medical_aid") @db.Decimal(14, 2)
+  medicalCredit Decimal @default(0) @map("medical_credit") @db.Decimal(14, 2)
+  otherDeductions Decimal @default(0) @map("other_deductions") @db.Decimal(14, 2)
+  taxable Decimal @default(0) @db.Decimal(14, 2)
+  paye Decimal @default(0) @db.Decimal(14, 2)
+  uifEmployee Decimal @default(0) @map("uif_employee") @db.Decimal(14, 2)
+  uifEmployer Decimal @default(0) @map("uif_employer") @db.Decimal(14, 2)
+  sdl Decimal @default(0) @db.Decimal(14, 2)
+  net Decimal @default(0) @db.Decimal(14, 2)
+  taxYear Int @map("tax_year")
+  tablesExact Boolean @default(true) @map("tables_exact")
+  emailedAt DateTime? @map("emailed_at") @db.Timestamptz(6)
+  employeeRel Employee @relation("payslips_employee_id", fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  organizationRel Organization @relation("payslips_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payRunRel PayRun @relation("payslips_pay_run_id", fields: [payRunId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([payRunId, employeeId])
+  @@map("payslips")
 }
 
 model PeriodLock {
@@ -782,6 +943,47 @@ model RecurringInvoice {
   @@map("recurring_invoices")
 }
 
+model ShopConnection {
+  id String @id @default(dbgenerated("gen_id('shop'::text)"))
+  organizationId String @map("organization_id")
+  platform String
+  name String
+  secretSealed String @map("secret_sealed")
+  bankAccountId String @map("bank_account_id")
+  accountId String @map("account_id")
+  taxRateId String? @map("tax_rate_id")
+  pricesIncludeVat Boolean @default(true) @map("prices_include_vat")
+  active Boolean @default(true)
+  ordersImported Int @default(0) @map("orders_imported")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastOrderAt DateTime? @map("last_order_at") @db.Timestamptz(6)
+  lastError String? @map("last_error")
+  accountRel Account @relation("shop_connections_account_id", fields: [accountId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  bankAccountRel BankAccount @relation("shop_connections_bank_account_id", fields: [bankAccountId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  organizationRel Organization @relation("shop_connections_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  taxRateRel TaxRate? @relation("shop_connections_tax_rate_id", fields: [taxRateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  shopOrdersByConnectionId ShopOrder[] @relation("shop_orders_connection_id")
+  @@map("shop_connections")
+}
+
+model ShopOrder {
+  id String @id @default(dbgenerated("gen_id('so'::text)"))
+  organizationId String @map("organization_id")
+  connectionId String @map("connection_id")
+  externalId String @map("external_id")
+  number String?
+  invoiceId String? @map("invoice_id")
+  total Decimal? @db.Decimal(14, 2)
+  status String
+  error String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  connectionRel ShopConnection @relation("shop_orders_connection_id", fields: [connectionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  invoiceRel Invoice? @relation("shop_orders_invoice_id", fields: [invoiceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  organizationRel Organization @relation("shop_orders_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([connectionId, externalId])
+  @@map("shop_orders")
+}
+
 model StockMovement {
   id String @id @default(dbgenerated("gen_id('stk'::text)"))
   organizationId String @map("organization_id")
@@ -815,6 +1017,15 @@ model SubscriptionPayment {
   organizationRel Organization @relation("subscription_payments_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@unique([reference])
   @@map("subscription_payments")
+}
+
+model SuggestionDismissal {
+  organizationId String @map("organization_id")
+  key String
+  until DateTime @db.Timestamptz(6)
+  organizationRel Organization @relation("suggestion_dismissals_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@id([organizationId, key])
+  @@map("suggestion_dismissals")
 }
 
 model Task {
@@ -856,6 +1067,7 @@ model TaxRate {
   purchaseOrderLinesByTaxRateId PurchaseOrderLine[] @relation("purchase_order_lines_tax_rate_id")
   quoteLinesByTaxRateId QuoteLine[] @relation("quote_lines_tax_rate_id")
   recurringInvoiceLinesByTaxRateId RecurringInvoiceLine[] @relation("recurring_invoice_lines_tax_rate_id")
+  shopConnectionsByTaxRateId ShopConnection[] @relation("shop_connections_tax_rate_id")
   @@map("tax_rates")
 }
 
@@ -891,7 +1103,9 @@ model User {
   passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(6)
   organizationRel Organization @relation("users_organization_id", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   apiKeysByCreatedBy ApiKey[] @relation("api_keys_created_by")
+  appEndpointsByCreatedBy AppEndpoint[] @relation("app_endpoints_created_by")
   authChallengesByUserId AuthChallenge[] @relation("auth_challenges_user_id")
+  googleConnectionsByConnectedBy GoogleConnection[] @relation("google_connections_connected_by")
   invitationsByInvitedBy Invitation[] @relation("invitations_invited_by")
   membershipsByUserId Membership[] @relation("memberships_user_id")
   passkeysByUserId Passkey[] @relation("passkeys_user_id")

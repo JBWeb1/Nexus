@@ -36,4 +36,4 @@ export function keyRateLimit(id: string) {
 }
 
 /** What a key may never do, whatever its access: manage people, billing, keys, sign-in or companies. */
-export const KEY_BLOCKED = /^\/api\/(team|billing|api-keys|companies|auth\/(login|register|2fa|passkeys?|forgot|reset))(\/|$|\?)/;
+export const KEY_BLOCKED = /^\/api\/(team|billing|api-keys|companies|payroll|employees|pay-runs|apps|auth\/(login|register|2fa|passkeys?|forgot|reset))(\/|$|\?)/;
