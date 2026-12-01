@@ -81,6 +81,20 @@ outgrow the free tiles, switch to a provider such as MapTiler, Stadia Maps, Loca
 `NEXT_PUBLIC_MAP_TILE_URL` (with their key in the URL, since tile keys are public by design and locked to your domain in
 their dashboard) and `GEOCODER_URL`.
 
+## New in 2.5: Google Drive backups
+
+| Key | Kind | What it does | Where to get it |
+|---|---|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From a service (the secret is secret) | Lets companies connect Google Drive for nightly backups (Apps › Google Drive). Nexus asks only for `drive.file`, so it sees just the files it creates. | Google Cloud console › APIs & Services: enable the **Google Drive API**, set up the OAuth consent screen, then Credentials › Create OAuth client ID › **Web application** with the redirect URI `<APP_URL>/api/apps/google/callback`. |
+
+Without these keys the Drive card says it is not available; everything else on the Apps page works. The calendar
+feature needs no keys: each company gets a private subscription link that Google Calendar, Outlook and Apple
+Calendar read by themselves.
+
+Secrets that live inside the database (all sealed with AES-GCM keyed from `JWT_SECRET`): webhook addresses and their
+signing secrets, Slack and Teams addresses, shop webhook secrets and Google refresh tokens. Changing `JWT_SECRET` makes
+them unreadable, so connections must then be set up again (as with two-factor).
+
 ## Keys made inside Nexus
 
 - **API keys** (Settings > API keys, owners and admins). Each key starts with `nxs_`, works for one company and is shown

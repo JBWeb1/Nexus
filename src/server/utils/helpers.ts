@@ -73,7 +73,13 @@ function asyncHandler(fn: (req: Req, res: Res, c: Queryable) => any, options: { 
   return async (req, res, next) => {
     try {
       if (scoped && !req.user?.orgId) throw new ApiError(401, 'Not authenticated');
-      await usePool.tx(async (client) => { await fn(req, res, client); if (scoped) await logActivity(client, req, res); }, scoped ? req.user.orgId : undefined);
+      let queued = false;
+      await usePool.tx(async (client) => {
+        await fn(req, res, client);
+        if (scoped) { await logActivity(client, req, res); if (req.method !== 'GET') queued = await (await import('../services/appEvents')).emitFromRequest(client, req, res); }
+      }, scoped ? req.user.orgId : undefined);
+      // events reach other apps only after the change is committed
+      if (queued) import('../services/appEvents').then((m) => m.dispatchPending(50, req.user.orgId)).catch((e) => console.error('[app events]', e));
     } catch (err) { res.reset(); next(err); }
   };
 }

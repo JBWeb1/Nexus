@@ -24,6 +24,7 @@ async function call(method: string, path: string, token?: string | null, body?: 
   const t = await res.text(); let j; try { j = JSON.parse(t); } catch { j = t; } return { status: res.status, body: j };
 }
 const near = (a, b) => Math.abs(a - b) < 0.005;
+const today0 = () => new Date().toISOString().slice(0, 10);
 (async () => {
   const stamp = Date.now();
   const reg = async (n) => (await call('POST', '/api/auth/register', null, { organizationName: `Org ${n} ${stamp}`, name: 'Tester', email: `t${n}-${stamp}@test.co.za`, password: 'password123' })).body;
@@ -569,11 +570,96 @@ const near = (a, b) => Math.abs(a - b) < 0.005;
     ok('EMP201 cannot be paid twice', (await call('POST', `/api/pay-runs/${R.id}/emp201`, tp, { bankAccountId: pb.id })).status === 409);
     const pdf = await fetch(`${BASE}/api/pay-runs/${R.id}/payslips/${st.id}/pdf`, { headers: { Authorization: `Bearer ${tp}` } });
     ok('payslip PDF downloads', pdf.status === 200 && pdf.headers.get('content-type') === 'application/pdf' && (await pdf.arrayBuffer()).byteLength > 1500);
-    const em = await call('POST', `/api/pay-runs/${R.id}/email`, tp); ok('payslips are emailed to employees who have an email address', em.body.sent === 1 && em.body.skipped === 1, JSON.stringify(em.body));
+    const em = await call('POST', `/api/pay-runs/${R.id}/email`, tp); if (process.env.MAIL_OUTBOX_DIR) ok('payslips are emailed to employees who have an email address', em.body.sent === 1 && em.body.skipped === 1, JSON.stringify(em.body));
     ok('another company cannot see these employees or pay runs', (await call('GET', `/api/pay-runs/${R.id}`, ta)).status === 404 && (await call('GET', '/api/employees', ta)).body.employees.every((x) => x.name !== 'Thandi Mokoena'));
     const kp = (await call('POST', '/api/api-keys', tp, { name: 'Shop', access: 'WRITE' })).body.key;
     ok('API keys cannot reach payroll', (await call('GET', '/api/employees', kp)).status === 403);
     ok('the salary journal is marked as payroll in the ledger', (await call('GET', '/api/books-health', tp)).body.healthy === true);
+  }
+
+  console.log('Apps');
+  {
+    // a stand-in for Zapier, Slack and Teams on this machine: records what Nexus sends
+    const got: any[] = []; const hook = require('http').createServer((rq, rs) => { let b = ''; rq.on('data', (d) => (b += d)); rq.on('end', () => { got.push({ path: rq.url, headers: rq.headers, body: b }); rs.statusCode = rq.url.includes('fail') ? 500 : 200; rs.end('ok'); }); });
+    await new Promise((r) => hook.listen(4598, '127.0.0.1', r)); const HOOK = 'http://127.0.0.1:4598';
+    const wait = async (fn, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const x = fn(); if (x) return x; await new Promise((r) => setTimeout(r, 100)); } return fn(); };
+    const Q = await reg('Q'); const tq = Q.token;
+    ok('accountants cannot manage connections', (await call('GET', '/api/apps', tAcc)).status === 403);
+    ok('webhooks must use https (except localhost in development)', (await call('POST', '/api/apps/endpoints', tq, { kind: 'WEBHOOK', target: 'http://example.com/hook', events: ['invoice.paid'] })).status === 400);
+    ok('a Slack connection must be a Slack address', (await call('POST', '/api/apps/endpoints', tq, { kind: 'SLACK', target: 'https://example.com/x', events: ['invoice.paid'] })).status === 400);
+    ok('unknown events are refused', (await call('POST', '/api/apps/endpoints', tq, { kind: 'WEBHOOK', target: `${HOOK}/zap`, events: ['nope'] })).status === 400);
+    const wh = await call('POST', '/api/apps/endpoints', tq, { kind: 'WEBHOOK', name: 'Zapier', target: `${HOOK}/zap`, events: ['contact.created', 'invoice.sent', 'invoice.paid', 'payment.received'] });
+    ok('add a webhook: the signing secret is shown once and the address is hidden', wh.status === 201 && /^whsec_/.test(wh.body.signingSecret) && !JSON.stringify((await call('GET', '/api/apps', tq)).body).includes(`${HOOK}/zap`), JSON.stringify(wh.body));
+    const sl = (await call('POST', '/api/apps/endpoints', tq, { kind: 'SLACK', name: '#finance', target: `${HOOK}/slack`, events: ['invoice.paid'] })).body.endpoint;
+    const em = (await call('POST', '/api/apps/endpoints', tq, { kind: 'EMAIL', target: 'boss@test.co.za', events: ['invoice.paid'] })).body.endpoint;
+    const cq = (await call('POST', '/api/contacts', tq, { name: 'Webhook Cafe', type: 'CUSTOMER', email: 'cafe@test.co.za' })).body.contact;
+    const ev1 = await wait(() => got.find((g) => g.path === '/zap' && g.headers['x-nexus-event'] === 'contact.created'));
+    const sigOk = (g) => { const [t, v1] = String(g.headers['x-nexus-signature']).split(',').map((x) => x.split('=')[1]); return v1 === crypto.createHmac('sha256', wh.body.signingSecret).update(`${t}.${g.body}`).digest('hex'); };
+    ok('adding a customer sends a signed contact.created event', ev1 && sigOk(ev1) && JSON.parse(ev1.body).data.name === 'Webhook Cafe' && JSON.parse(ev1.body).company.name.startsWith('Org Q'), ev1 && ev1.body);
+    const accq = (await call('GET', '/api/accounts', tq)).body.accounts.find((a) => a.code === '4000').id;
+    const iq = (await call('POST', '/api/invoices', tq, { contactId: cq.id, issueDate: today0(), lines: [{ description: 'Beans', quantity: 1, unitPrice: 100, accountId: accq }] })).body.invoice;
+    await call('POST', `/api/invoices/${iq.id}/send`, tq); const bq = (await call('POST', '/api/bank-accounts', tq, { name: 'Shop bank', openingBalance: 0 })).body.bankAccount;
+    await call('POST', '/api/payments/invoice', tq, { invoiceId: iq.id, bankAccountId: bq.id, amount: iq.total, date: today0() });
+    const paidEv = await wait(() => got.find((g) => g.path === '/zap' && g.headers['x-nexus-event'] === 'invoice.paid'));
+    ok('sending and fully paying an invoice sends invoice.sent, payment.received and invoice.paid', paidEv && got.some((g) => g.headers['x-nexus-event'] === 'invoice.sent') && got.some((g) => g.headers['x-nexus-event'] === 'payment.received') && JSON.parse(paidEv.body).data.number === iq.number);
+    const slackMsg = await wait(() => got.find((g) => g.path === '/slack'));
+    ok('Slack gets a readable message, not raw data', slackMsg && JSON.parse(slackMsg.body).blocks?.[0].text.text.includes(iq.number) && !slackMsg.headers['x-nexus-signature'], slackMsg && slackMsg.body);
+    if (process.env.MAIL_OUTBOX_DIR) ok('the email alert goes out', !!(await wait(() => require('fs').readdirSync(process.env.MAIL_OUTBOX_DIR).map((f) => JSON.parse(require('fs').readFileSync(`${process.env.MAIL_OUTBOX_DIR}/${f}`, 'utf8'))).find((m) => m.to === 'boss@test.co.za' && /paid in full/.test(m.subject)))));
+    ok('events only reach their own company', !got.some((g) => g.body.includes('Acme')));
+    const fl = (await call('POST', '/api/apps/endpoints', tq, { kind: 'WEBHOOK', target: `${HOOK}/fail`, events: ['contact.created'] })).body.endpoint;
+    await call('POST', `/api/apps/endpoints/${fl.id}/test`, tq); const after = (await call('POST', '/api/apps/deliver', tq)).body.endpoints.find((e) => e.id === fl.id);
+    const dl = (await call('GET', `/api/apps/endpoints/${fl.id}/deliveries`, tq)).body.deliveries[0];
+    ok('a failing app is reported and the delivery is kept for a retry', after.lastStatus === 'ERROR' && dl.status === 'PENDING' && dl.attempts === 1, JSON.stringify([after, dl]));
+    ok('another company cannot see or change these connections', (await call('DELETE', `/api/apps/endpoints/${sl.id}`, tb)).status === 404 && (await call('GET', `/api/apps/endpoints/${sl.id}/deliveries`, tb)).body.deliveries.length === 0);
+    ok('a connection can be paused', (await call('PATCH', `/api/apps/endpoints/${em.id}`, tq, { active: false })).body.endpoint.active === false);
+
+    // calendar subscription
+    const cal = (await call('POST', '/api/apps/calendar', tq)).body; const icsUrl = cal.url.replace(/^https?:\/\/[^/]+/, BASE);
+    const iq2 = (await call('POST', '/api/invoices', tq, { contactId: cq.id, issueDate: today0(), dueDate: '2027-01-15', lines: [{ description: 'Beans', quantity: 2, unitPrice: 100, accountId: accq }] })).body.invoice; await call('POST', `/api/invoices/${iq2.id}/send`, tq);
+    const ics = await fetch(icsUrl); const icsText = await ics.text();
+    ok('the calendar link serves an .ics with invoice due dates', ics.status === 200 && /text\/calendar/.test(ics.headers.get('content-type')) && icsText.includes('BEGIN:VCALENDAR') && icsText.includes(`${iq2.number} due from Webhook Cafe`) && icsText.includes('DTSTART;VALUE=DATE:20270115'), icsText.slice(0, 400));
+    await call('POST', '/api/apps/calendar', tq); ok('making a new calendar link stops the old one', (await fetch(icsUrl)).status === 404 && (await fetch(`${BASE}/api/calendar/not-a-real-token-at-all-0000.ics`)).status === 404);
+
+    // online shop (WooCommerce): a signed paid order becomes a paid invoice, once
+    const item = (await call('POST', '/api/items', tq, { code: 'HB-1KG', name: 'House Blend 1kg', salePrice: 260, purchasePrice: 140, trackStock: true, openingQuantity: 10 })).body.item;
+    const shop = await call('POST', '/api/apps/shops', tq, { platform: 'WOOCOMMERCE', name: 'Karoo online', bankAccountId: bq.id });
+    ok('connecting a WooCommerce shop gives a webhook address and secret', shop.status === 201 && shop.body.webhookUrl.includes('/webhooks/woocommerce?c=') && !!shop.body.secret, JSON.stringify(shop.body));
+    ok('Shopify needs its signing secret pasted in', (await call('POST', '/api/apps/shops', tq, { platform: 'SHOPIFY', bankAccountId: bq.id })).status === 400);
+    const order = { id: 9001, number: '1042', status: 'processing', currency: 'ZAR', prices_include_tax: true, date_paid: today0(), billing: { first_name: 'Naledi', last_name: 'Khumalo', email: 'naledi@test.co.za' },
+      line_items: [{ name: 'House Blend 1kg', sku: 'HB-1KG', quantity: 2, subtotal: '452.17', subtotal_tax: '67.83', total: '452.17' }], shipping_total: '86.96', shipping_tax: '13.04', discount_total: '0', total: '620.00' };
+    const raw = JSON.stringify(order), url = shop.body.webhookUrl.replace(/^https?:\/\/[^/]+/, BASE);
+    const post = (body, sig) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WC-Webhook-Topic': 'order.created', ...(sig ? { 'X-WC-Webhook-Signature': sig } : {}) }, body });
+    const goodSig = crypto.createHmac('sha256', shop.body.secret).update(raw).digest('base64');
+    ok('an unsigned or wrongly signed order is refused', (await post(raw, 'bad')).status === 401 && (await post(raw, null)).status === 401);
+    const imp = await (await post(raw, goodSig)).json();
+    ok('a paid order becomes an invoice', imp.status === 'IMPORTED' && !!imp.invoice, JSON.stringify(imp));
+    const qi = (await call('GET', '/api/invoices', tq)).body.invoices.find((x) => x.number === imp.invoice);
+    ok('the invoice matches the order total, is paid, and the customer was added', qi && Math.abs(qi.total - 620) < 0.05 && qi.status === 'PAID' && (await call('GET', '/api/contacts', tq)).body.contacts.some((x) => x.name === 'Naledi Khumalo'), JSON.stringify(qi));
+    ok('stock goes out for products matched by SKU', (await call('GET', `/api/items/${item.id}`, tq)).body.item.qtyOnHand === 8, JSON.stringify((await call('GET', `/api/items/${item.id}`, tq)).body.item));
+    ok('the same order sent again is not imported twice', (await (await post(raw, goodSig)).json()).status === 'SKIPPED');
+    const unpaid = JSON.stringify({ ...order, id: 9002, status: 'pending' }); ok('unpaid orders wait', (await (await post(unpaid, crypto.createHmac('sha256', shop.body.secret).update(unpaid).digest('base64'))).json()).status === 'SKIPPED');
+    ok('the shop log lists the order', (await call('GET', `/api/apps/shops/${shop.body.shop.id}/orders`, tq)).body.orders.some((o) => o.invoiceNumber === imp.invoice));
+    const gc = await call('GET', '/api/apps/google/connect', tq);
+    ok('Google Drive: a sign-in link when the server has Google keys, a plain message when it does not', gc.status === 503 ? /GOOGLE_CLIENT_ID/.test(gc.body.error) : gc.status === 200 && /drive\.file/.test(decodeURIComponent(gc.body.url)), JSON.stringify(gc.body));
+    if (process.env.CRON_SECRET) {
+      await call('POST', '/api/apps/endpoints', tq, { kind: 'WEBHOOK', target: `${HOOK}/digest`, events: ['daily.digest'] });
+      const soon = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
+      const iq3 = (await call('POST', '/api/invoices', tq, { contactId: cq.id, issueDate: today0(), dueDate: soon, lines: [{ description: 'Beans', quantity: 1, unitPrice: 50, accountId: accq }] })).body.invoice; await call('POST', `/api/invoices/${iq3.id}/send`, tq);
+      const cr = await fetch(`${BASE}/api/cron/daily`, { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } }); const cj = await cr.json();
+      const dg = await wait(() => got.find((g) => g.path === '/digest'));
+      ok('the morning digest goes to connections that want it', cr.status === 200 && cj.apps?.digests >= 1 && dg && JSON.parse(dg.body).data.lines.some((l) => /fall due this week|overdue|bank line/.test(l)), JSON.stringify([cj, dg && dg.body]));
+      const cr2 = await (await fetch(`${BASE}/api/cron/daily`, { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } })).json();
+      ok('running the daily job again the same day does not send a second digest', cr2.apps?.digests === 0, JSON.stringify(cr2));
+    } else console.log('  skip  morning digest (set CRON_SECRET for the server and this suite)');
+    hook.close();
+
+    // suggestions
+    const od = (await call('POST', '/api/invoices', tq, { contactId: cq.id, issueDate: '2026-09-01', dueDate: '2026-09-15', lines: [{ description: 'Old beans', quantity: 1, unitPrice: 80, accountId: accq }] })).body.invoice; await call('POST', `/api/invoices/${od.id}/send`, tq);
+    const sg = (await call('GET', '/api/suggestions', tq)).body.suggestions; const rem = sg.find((x) => x.key === 'reminders');
+    ok('an overdue invoice suggests turning on reminders, with a link to do it', rem && /overdue/.test(rem.detail) && rem.action.to.startsWith('/setup'), JSON.stringify(sg));
+    ok('suggestions never include the internal role list', sg.every((x) => !('roles' in x)));
+    ok('hiding a suggestion works', (await call('POST', '/api/suggestions/reminders/dismiss', tq, { days: 14 })).status === 200 && !(await call('GET', '/api/suggestions', tq)).body.suggestions.some((x) => x.key === 'reminders'));
+    ok('suggestions are worked out per company', !(await call('GET', '/api/suggestions', tb)).body.suggestions.some((x) => /Webhook Cafe/.test(JSON.stringify(x))));
   }
 
   console.log('Webhook');

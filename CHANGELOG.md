@@ -2,6 +2,35 @@
 
 Each version's section becomes its release notes, which owners see under Settings > Updates.
 
+## [2.5.0] - 2026-12-01
+
+### New: payroll for South Africa
+- Payroll (under Operations): add employees, then run each month. Nexus works out PAYE with the SARS tables for the
+  2026/27 tax year (and 2025/26 for earlier pay dates): brackets, age rebates, the medical scheme fees tax credit,
+  pension and RA contributions (capped at 27.5%) and bonuses taxed in the month they are paid. UIF is 1% + 1% up to
+  R17 712 a month; SDL 1% once the company is registered.
+- Adjust overtime, allowances or a bonus while a pay run is a draft, then approve it: one salary journal goes to the
+  books. Record the salaries paid and the EMP201 payment (PAYE + UIF + SDL, due on the 7th) from the bank.
+- Payslip PDFs, emailed to each employee. A salary calculator for "what does this person cost?".
+- Salaries are private: only owners, admins and accountants see payroll, and API keys never do.
+
+### New: Apps (connect Nexus to other software)
+- Zapier, Make, n8n or your own server: Nexus sends signed events (invoice sent or paid, payment received, bill
+  approved, new customer, payroll approved, shop order imported, morning digest).
+- Slack, Microsoft Teams and email alerts, written for people: "Invoice INV-0042 paid in full", and a morning summary of
+  what is overdue, due this week and tax deadlines.
+- A private calendar link with VAT201 and EMP201 deadlines and invoices and bills falling due, for Google Calendar,
+  Outlook and Apple Calendar.
+- Google Drive: a full backup of the books every night into your own Drive.
+- Online shops: Shopify and WooCommerce orders become paid invoices by themselves, customers are added, and stock goes
+  out for products whose SKU matches.
+- Failed deliveries are retried for up to 12 hours, with a history per connection.
+
+### New: suggestions
+- The dashboard and the Apps page suggest the next useful step from your own books: turn on reminders for overdue
+  invoices, match bank lines, VAT201 or EMP201 coming up, run or approve payroll, register for SDL, restock, connect a
+  shop. Hide any suggestion for two weeks.
+
 ## [2.4.0] - 2026-11-24
 
 ### New: an API for your own software

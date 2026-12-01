@@ -30,6 +30,8 @@ async function daily(req: Req, res: Res, next: Next) {
       try { const r = await servicePool.tx((c) => runOrgReminders(c, o.id), o.id); summary.sent += r.filter((x) => x.status === 'SENT').length; summary.failed += r.filter((x) => x.status === 'FAILED').length; summary.waiting += r.filter((x) => x.status === 'NO_CHANNEL').length; }
       catch (e: any) { summary.errors.push(`${o.id}: ${e.message}`); console.error('[cron reminders]', o.id, e); }
     }
+    // connections to other apps: the morning digest, Google Drive backups and anything still waiting to be delivered
+    try { (summary as any).apps = await (await import('./appsController')).dailyApps(); } catch (e: any) { summary.errors.push(`apps: ${e.message}`); console.error('[cron apps]', e); }
     res.json(summary);
   } catch (e) { next(e); }
 }

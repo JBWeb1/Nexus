@@ -20,7 +20,7 @@ export default function DevelopersPage() {
       <a href="/login"><img src="/nexus-logo-clear.png" alt="Nexus Ledger" className="h-9" /></a><span className="font-semibold text-white">API</span>
       <nav className="ml-auto flex flex-wrap gap-4 text-sm"><a href="/api/openapi.json" className="text-slate-400 hover:text-white">OpenAPI file</a><a href="/terms" className="text-slate-400 hover:text-white">Terms</a><a href="/privacy" className="text-slate-400 hover:text-white">Privacy</a></nav></div></header>
     <main className="mx-auto grid max-w-5xl gap-10 px-5 py-10 lg:grid-cols-[200px_1fr]">
-      <aside className="hidden lg:block"><nav className="sticky top-6 space-y-1 text-sm"><a href="#start" className="block py-1 font-semibold text-slate-900">Getting started</a>{tags.map((t) => <a key={t} href={`#${slug(t)}`} className="block py-1 text-slate-500 hover:text-slate-900">{t}</a>)}<a href="#errors" className="block py-1 text-slate-500 hover:text-slate-900">Errors and limits</a></nav></aside>
+      <aside className="hidden lg:block"><nav className="sticky top-6 space-y-1 text-sm"><a href="#start" className="block py-1 font-semibold text-slate-900">Getting started</a>{tags.map((t) => <a key={t} href={`#${slug(t)}`} className="block py-1 text-slate-500 hover:text-slate-900">{t}</a>)}<a href="#webhooks" className="block py-1 text-slate-500 hover:text-slate-900">Webhooks</a><a href="#errors" className="block py-1 text-slate-500 hover:text-slate-900">Errors and limits</a></nav></aside>
       <div className="min-w-0">
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">Nexus Ledger API</h1>
         <p className="mt-2 text-[15px] leading-7">Connect your own software to a company's books: create invoices from your online shop, send sales from a point of sale, or pull reports into a spreadsheet. The API speaks JSON over HTTPS. Every endpoint below is listed in the <a className="text-blue-600 underline" href="/api/openapi.json">OpenAPI file</a>, which Postman and code generators can read.</p>
@@ -38,6 +38,14 @@ export default function DevelopersPage() {
               {e.query && <div className="mt-2"><strong>Query:</strong> {Object.entries(e.query).map(([k, v]) => <span key={k} className="mr-3"><code>{k}</code> {v}</span>)}</div>}
               <p className="mt-2"><strong>Returns:</strong> <code>{e.returns}</code></p>
               <Code>{curl(e, base)}</Code></div></details>)}</div></section>)}
+        <section id="webhooks" className="mt-12"><h2 className="text-xl font-bold text-slate-900">Webhooks (events from Nexus)</h2>
+          <p className="mt-3 text-[15px] leading-7">Under <strong>Apps</strong>, an owner can send events to any https address (Zapier, Make, n8n or your own server): <code>invoice.created</code>, <code>invoice.sent</code>, <code>invoice.paid</code>, <code>payment.received</code>, <code>quote.accepted</code>, <code>bill.approved</code>, <code>bill.paid</code>, <code>contact.created</code>, <code>payroll.approved</code> (totals only), <code>shop.order.imported</code> and <code>daily.digest</code>. Each is a JSON POST like <code>{"{ id, type, created, company: { id, name }, data }"}</code>. Answer with any 2xx status; anything else is retried after 1, 5, 30, 120 and 720 minutes.</p>
+          <p className="mt-3 text-[15px] leading-7">Check the <code>X-Nexus-Signature</code> header with the signing secret shown when you made the connection:</p>
+          <Code>{`// Node.js: t=<unix time>,v1=<hex HMAC-SHA256 of "t.rawBody">
+const [t, v1] = req.headers['x-nexus-signature'].split(',').map((p) => p.split('=')[1]);
+const want = crypto.createHmac('sha256', process.env.NEXUS_SIGNING_SECRET).update(\`\${t}.\${rawBody}\`).digest('hex');
+const fresh = Math.abs(Date.now() / 1000 - Number(t)) < 300;
+if (!fresh || !crypto.timingSafeEqual(Buffer.from(want), Buffer.from(v1))) return res.status(401).end();`}</Code></section>
         <section id="errors" className="mt-12"><h2 className="text-xl font-bold text-slate-900">Errors and limits</h2>
           <ul className="mt-3 list-disc space-y-2 pl-6 text-[15px] leading-7">
             <li>Errors come back as <code>{"{ \"error\": \"…\" }"}</code> with a plain-English message: <code>400</code> something in the request is wrong, <code>401</code> missing or revoked key, <code>403</code> the key may not do this, <code>404</code> not found, <code>409</code> not allowed in this state (for example, editing a sent invoice), <code>429</code> too many requests.</li>

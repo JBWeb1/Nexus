@@ -38,6 +38,8 @@ import { openApi } from './apiSpec';
 import * as pk from './controllers/passkeyController';
 import * as map from './controllers/mapController';
 import * as payroll from './controllers/payrollController';
+import * as apps from './controllers/appsController';
+import * as sugg from './controllers/suggestionsController';
 import * as sec from './controllers/securityController';
 import * as att from './controllers/attachmentsController';
 import * as sys from './controllers/systemController';
@@ -63,6 +65,8 @@ r.get('/portal/:token/invoices/:id/pdf', portalLimit, h(portal.invoicePdf, { poo
 r.get('/cron/daily', rem.daily);
 // The public API map (no sign-in): what integrations may rely on. Shown as a page at /developers.
 r.get('/openapi.json', (req, res) => res.json(openApi(process.env.APP_URL || 'http://localhost:3000')));
+// Public parts of Apps: the calendar subscription (its secret link is the key) and Google's sign-in return.
+r.get('/calendar/:token', (req, res, next) => apps.calendarFeed(req, res).catch(next)); r.get('/apps/google/callback', (req, res, next) => apps.googleCallback(req, res).catch(next));
 r.use(requireAuth);
 r.get('/auth/me', h(auth.me));
 r.get('/billing', h(bill.status, { pool: servicePool, scoped: false })); r.post('/billing/checkout', h(bill.checkout, { pool: servicePool, scoped: false })); r.post('/billing/verify', h(bill.verify, { pool: servicePool, scoped: false })); r.post('/billing/cancel', h(bill.cancel, { pool: servicePool, scoped: false }));
@@ -102,6 +106,14 @@ r.get('/reports/profit-and-loss', h(rep.profitAndLoss)); r.get('/reports/balance
 r.get('/books-health', h(rep.health)); r.get('/reports/aged-receivables', h(rep.agedReceivables)); r.get('/reports/aged-payables', h(rep.agedPayables));
 
 r.post('/import/expenses/preview', h(imp.preview)); r.post('/import/expenses/commit', h(imp.commit));
+r.get('/suggestions', h(sugg.list)); r.post('/suggestions/:key/dismiss', h(sugg.dismiss));
+// Apps: owners and admins connect Nexus to other software.
+const OA = requireRole('OWNER', 'ADMIN');
+r.get('/apps', OA, h(apps.overview)); r.post('/apps/endpoints', OA, h(apps.createEndpoint)); r.patch('/apps/endpoints/:id', OA, h(apps.updateEndpoint)); r.delete('/apps/endpoints/:id', OA, h(apps.removeEndpoint));
+r.get('/apps/endpoints/:id/deliveries', OA, h(apps.deliveries)); r.post('/apps/endpoints/:id/test', OA, h(apps.testEndpoint)); r.post('/apps/deliver', OA, h(apps.deliverNow));
+r.post('/apps/calendar', OA, h(apps.calendarOn)); r.delete('/apps/calendar', OA, h(apps.calendarOff));
+r.get('/apps/google/connect', OA, h(apps.googleConnect)); r.post('/apps/google/backup', OA, h(apps.googleBackup)); r.delete('/apps/google', OA, h(apps.googleDisconnect));
+r.post('/apps/shops', OA, h(apps.createShop)); r.patch('/apps/shops/:id', OA, h(apps.updateShop)); r.delete('/apps/shops/:id', OA, h(apps.removeShop)); r.get('/apps/shops/:id/orders', OA, h(apps.shopOrders));
 // Payroll: salaries are private, so only owners, admins and accountants (and never API keys) can see or run it.
 const PR = requireRole('OWNER', 'ADMIN', 'ACCOUNTANT');
 r.get('/payroll/settings', PR, h(payroll.settings)); r.patch('/payroll/settings', PR, h(payroll.updateSettings)); r.post('/payroll/preview', PR, h(payroll.preview));

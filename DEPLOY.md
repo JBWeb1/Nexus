@@ -90,6 +90,18 @@ Options: `--yes` (no question asked), `--channel=main` (follow the latest commit
 3. The Release workflow publishes the GitHub release with the changelog section as its notes. Running installs then
    show "2.2.0 is available", and servers on nightly updates install it.
 
+## Connections to other apps
+
+Events for webhooks, Slack, Teams and email are sent straight after the change. Anything that fails is retried, and the
+daily job (`/api/cron/daily`) also sends the morning digest, runs the Google Drive backups and retries what is waiting.
+On a server where you control cron, call it more often for faster retries, for example every 15 minutes:
+`*/15 * * * * curl -s -H "Authorization: Bearer $CRON_SECRET" https://your-site/api/cron/daily` (reminders and backups
+only run once a day; a second call the same day skips them).
+
+Shop orders arrive at `https://your-site/webhooks/shopify?c=…` and `https://your-site/webhooks/woocommerce?c=…`; the
+Apps page shows the exact address for each shop. Google Drive needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+(see KEYS.md).
+
 ## Installing Nexus as an app
 
 Nexus is a web app, so every installed copy opens your live site and stays in sync. Deploy it first (above), then send

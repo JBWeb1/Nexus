@@ -1,5 +1,6 @@
 // Fast checks that need no database or server. Run: npm run test:unit
 delete process.env.DISABLE_RATE_LIMIT; (process.env as any).NODE_ENV = 'development';
+import crypto from 'crypto';
 import { accountLock, rateLimit } from '../src/server/middleware/rateLimit';
 import { Router, dispatch } from '../src/server/http';
 import ExcelJS from 'exceljs';
@@ -7,6 +8,10 @@ import { parseExpenseSpreadsheet, parseSigned } from '../src/server/services/imp
 import { readReceipt, normaliseReading } from '../src/server/services/receiptService';
 import { receiptLines } from '../src/server/controllers/receiptsController';
 import { dueStage, reminderText } from '../src/server/services/reminderService';
+import { checkTarget, sign, describe } from '../src/server/services/appEvents';
+import { vatPeriodEnds, lastWorkday, toIcs } from '../src/server/services/deadlines';
+import { fromShopify, fromWoo, verifySignature } from '../src/server/services/shopService';
+import { readState, authUrl } from '../src/server/services/googleService';
 import { calculatePay, threshold, TAX_TABLES, taxOnAnnual, emp201DueDate, ageAtYearEnd, medicalCredit } from '../src/server/services/payrollTax';
 import { appFiles, clearAppFilesCache, downloadsRepo } from '../src/server/services/appDownloads';
 import { geocode } from '../src/server/services/geocodeService';
@@ -153,6 +158,30 @@ const throws = (f: () => void) => { try { f(); return false; } catch (e: any) { 
     ok('UIF is capped at R177.12 and can be switched off; SDL only when registered', calculatePay({ date: '2026-11-25', salary: 50000 }).uifEmployee === 177.12 && calculatePay({ date: '2026-11-25', salary: 50000, uifExempt: true }).uifEmployee === 0 && calculatePay({ date: '2026-11-25', salary: 50000 }).sdl === 0 && calculatePay({ date: '2026-11-25', salary: 50000, sdlRegistered: true }).sdl === 500);
     ok('retirement contributions are capped at 27.5% of pay', calculatePay({ date: '2026-11-25', salary: 10000, retirement: 5000 }).retirementDeductible === 2750);
     ok('EMP201 is due on the 7th, or the Friday before when the 7th is a weekend', emp201DueDate('2026-11-01') === '2026-12-07' && emp201DueDate('2027-02-01') === '2027-03-05');
+  }
+
+  console.log('Apps');
+  {
+    const bad = (k, t) => { try { checkTarget(k, t); return false; } catch { return true; } };
+    ok('connection addresses: https only, Slack and Teams must be their own services', bad('WEBHOOK', 'http://example.com') && bad('SLACK', 'https://example.com/x') && bad('TEAMS', 'https://evil.example/hook') && bad('WEBHOOK', 'https://user:pw@example.com') && bad('EMAIL', 'nope')
+      && !bad('SLACK', 'https://hooks.slack.com/services/T0/B0/xyz') && !bad('TEAMS', 'https://prod-01.westeurope.logic.azure.com/workflows/abc') && !bad('WEBHOOK', 'https://hooks.zapier.com/hooks/catch/1/abc'));
+    ok('the stored hint hides most of the address', checkTarget('WEBHOOK', 'https://hooks.zapier.com/hooks/catch/123456/abcdef').hint === 'hooks.zapier.com/hooks/c…cdef');
+    const sig = sign('whsec_test', '{"a":1}', 1700000000); ok('webhook signature is HMAC-SHA256 of "t.body"', sig === `t=1700000000,v1=${crypto.createHmac('sha256', 'whsec_test').update('1700000000.{"a":1}').digest('hex')}`);
+    ok('messages for people read naturally', describe({ type: 'invoice.paid', data: { number: 'INV-0042', total: 3450, contact: 'Bean There' } }).title.includes('INV-0042 paid in full'));
+    ok('VAT periods: category B ends in even months, A in odd, D in Feb and Aug', vatPeriodEnds('B', '2026-11-15', 4).includes('2026-12-31') && vatPeriodEnds('A', '2026-11-15', 4).includes('2026-11-30') && vatPeriodEnds('D', '2026-11-15', 6).includes('2027-02-28'));
+    ok('VAT201 is due on the last working day of the next month', lastWorkday(2027, 1) === '2027-01-29' && lastWorkday(2026, 12) === '2026-12-31');
+    const ics = toIcs('Karoo, Coffee; Roasters', [{ key: 'inv-1', date: '2027-01-15', kind: 'INVOICE', title: 'INV-0042 due from Bean There, Cafe', detail: 'R 3 450,00 still owing', path: '/invoices/1' }, { key: 'vat-1', date: '2027-01-29', kind: 'VAT201', title: 'VAT201 due on eFiling', detail: 'x', path: '/vat201' }], 'https://books.example.co.za');
+    ok('the calendar file is valid iCalendar: escaped text, all-day dates, a reminder for tax deadlines, lines folded at 75 bytes', ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.includes('SUMMARY:INV-0042 due from Bean There\\, Cafe') && ics.includes('DTSTART;VALUE=DATE:20270115') && ics.includes('DTEND;VALUE=DATE:20270116') && ics.includes('TRIGGER:-P3D') && ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75), ics);
+    const so = fromShopify({ id: 5, name: '#1001', financial_status: 'paid', currency: 'ZAR', taxes_included: true, email: 'a@b.co', customer: { first_name: 'Ann', last_name: 'Bee' }, line_items: [{ title: 'Mug', variant_title: 'Blue', sku: 'MUG-B', quantity: 2, price: '115.00' }], shipping_lines: [{ price: '60.00' }], total_discounts: '10.00', total_price: '280.00' });
+    ok('a Shopify order is read correctly', so.paid && so.number === '#1001' && so.customer.name === 'Ann Bee' && so.lines[0].description === 'Mug – Blue' && so.lines[0].unitPrice === 115 && so.shipping === 60 && so.discount === 10 && so.pricesIncludeTax === true, so);
+    const wo = fromWoo({ id: 7, number: '88', status: 'pending', currency: 'ZAR', prices_include_tax: false, billing: { first_name: 'Cee', last_name: 'Dee' }, line_items: [{ name: 'Beans', quantity: 3, subtotal: '300' }], shipping_total: '50', total: '402.50' });
+    ok('a WooCommerce order is read correctly (unpaid orders are not imported)', !wo.paid && wo.number === '#88' && wo.lines[0].unitPrice === 100 && wo.shipping === 50, wo);
+    const body = Buffer.from('{"id":1}'), secret = 'shpss_abc'; ok('shop signatures are checked with HMAC-SHA256 (base64)', verifySignature('SHOPIFY', secret, body, crypto.createHmac('sha256', secret).update(body).digest('base64')) && !verifySignature('SHOPIFY', secret, body, 'nope') && !verifySignature('SHOPIFY', secret, body, undefined));
+    process.env.GOOGLE_CLIENT_ID = 'cid'; process.env.GOOGLE_CLIENT_SECRET = 'cs';
+    const st = new URL(authUrl('org_1', 'usr_1')).searchParams;
+    ok('Google sign-in asks only for drive.file and offline access, with a signed state', st.get('scope')!.includes('drive.file') && !st.get('scope')!.includes('auth/drive ') && st.get('access_type') === 'offline' && readState(st.get('state')!)?.orgId === 'org_1');
+    ok('a tampered Google state is refused', readState(st.get('state')!.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'))) === null && readState('x.y') === null);
+    delete process.env.GOOGLE_CLIENT_ID; delete process.env.GOOGLE_CLIENT_SECRET;
   }
 
   console.log('Secrets and API keys');

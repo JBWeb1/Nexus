@@ -57,6 +57,13 @@ Owners connect other software with API keys (Settings > API keys); the endpoints
 password. Map (under Sales) shows customers and suppliers by address, with what each owes. Before going live run
 `npm run secrets` and read [KEYS.md](KEYS.md).
 
+## Payroll, apps and suggestions
+
+Payroll (under Operations) pays South African employees monthly with PAYE, UIF and SDL from the SARS tables, posts one
+salary journal, records the salaries and the EMP201 as paid, and emails payslips. Apps connects Nexus to Zapier, Make,
+Slack, Teams, email, your calendar, Google Drive and Shopify or WooCommerce. The dashboard suggests the next useful
+step. Tax tables live in `src/server/services/payrollTax.ts`: add each new year after the February Budget.
+
 ## Install as an app
 
 People install Nexus from **/download** on your site: a one-click install in Chrome and Edge, Safari steps on iPhone and
@@ -118,12 +125,12 @@ recurring invoices, credit notes, bills, purchase orders, products and services,
 sales and stock counts, projects with timesheets and profit per project, payments and reversals, bank accounts, bank matching, bank rules, spreadsheet import,
 VAT201 preview and period finalisation, month-end close, reports (P&L, balance sheet, trial balance, aged debtors and
 creditors), Excel and PDF export, insights with rule-based explanations, work queue, tasks and monthly checklists, notes, file
-attachments, activity log, guided tutorials, two-factor sign-in, passkeys and security keys, API keys with a public API, a map of customers and suppliers, password reset, company data export, and subscriptions
+attachments, activity log, guided tutorials, two-factor sign-in, passkeys and security keys, API keys with a public API, a map of customers and suppliers, password reset, company data export, payroll with PAYE, UIF, SDL and payslips, connections to other apps, next-step suggestions, and subscriptions
 (R250 a month for one company, R470 for all the companies a payer owns, 14-day trial).
 
 ## Not built
 
-Payroll, PAYE/UIF/SDL and a statutory deadline calendar (they need verified current SARS rules), audit preparation pack,
+EMP501 reconciliations and IRP5 certificates, ETI and fringe benefits in payroll, audit preparation pack,
 practice billing, bank feeds, SARS e-filing, multiple warehouses, serial and batch numbers, and stock returned on credit
 notes (a credit note reduces the sale; count returned stock back in with a stock count). The VAT201 screen is a preview; you
 submit the return yourself on eFiling.

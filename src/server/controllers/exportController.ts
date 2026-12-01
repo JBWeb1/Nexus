@@ -24,7 +24,12 @@ const docExport = (table, label) => async (req, res, c) => {
 };
 /** Everything the company holds, as one JSON file (data portability / POPIA access request). */
 async function companyData(req, res, c) {
-  const id = req.user.orgId; const q = async (sql) => (await c.query(sql, [id])).rows;
+  const out = await buildCompanyData(c, req.user.orgId);
+  res.setHeader('Content-Type', 'application/json'); res.setHeader('Content-Disposition', `attachment; filename="company-data-${new Date().toISOString().slice(0, 10)}.json"`); res.send(JSON.stringify(out, null, 2));
+}
+/** Every table of one company as plain objects (also used for Google Drive backups). */
+export async function buildCompanyData(c, id: string) {
+  const q = async (sql) => (await c.query(sql, [id])).rows;
   const out = { exportedAt: new Date().toISOString(), company: (await q('SELECT * FROM organizations WHERE id=$1'))[0] };
   for (const [k, sql] of Object.entries({
     accounts: 'SELECT * FROM accounts WHERE organization_id=$1 ORDER BY code', taxRates: 'SELECT * FROM tax_rates WHERE organization_id=$1', contacts: 'SELECT * FROM contacts WHERE organization_id=$1',
@@ -37,8 +42,9 @@ async function companyData(req, res, c) {
     items: 'SELECT * FROM items WHERE organization_id=$1 ORDER BY code', stockMovements: 'SELECT * FROM stock_movements WHERE organization_id=$1 ORDER BY date, created_at',
     purchaseOrders: 'SELECT * FROM purchase_orders WHERE organization_id=$1 ORDER BY number', purchaseOrderLines: 'SELECT l.* FROM purchase_order_lines l JOIN purchase_orders p ON p.id=l.purchase_order_id WHERE p.organization_id=$1',
     projects: 'SELECT * FROM projects WHERE organization_id=$1', timeEntries: 'SELECT * FROM time_entries WHERE organization_id=$1 ORDER BY date', activity: 'SELECT * FROM activity_log WHERE organization_id=$1 ORDER BY created_at',
+    employees: 'SELECT * FROM employees WHERE organization_id=$1', payRuns: 'SELECT * FROM pay_runs WHERE organization_id=$1 ORDER BY period', payslips: 'SELECT * FROM payslips WHERE organization_id=$1',
   })) out[k] = await q(sql);
-  res.setHeader('Content-Type', 'application/json'); res.setHeader('Content-Disposition', `attachment; filename="company-data-${new Date().toISOString().slice(0, 10)}.json"`); res.send(JSON.stringify(out, null, 2));
+  return out;
 }
 const invoices = docExport('invoices', 'Invoices');
 const bills = docExport('bills', 'Bills');
