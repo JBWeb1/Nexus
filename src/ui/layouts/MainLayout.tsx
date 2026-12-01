@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useState } from "react"; import { NavLink, useLocation, useNavigate } from "@/ui/lib/router"; import { AnimatePresence, motion, MotionConfig } from "framer-motion";
-import { LogOut, Menu, X, Search } from "lucide-react"; import { NAV_GROUPS } from "./nav"; import CommandPalette from "../components/CommandPalette"; import Toaster from "../components/Toaster";
+import { LogOut, Menu, X, Search } from "lucide-react"; import { NAV_GROUPS, canSee } from "./nav"; import CommandPalette from "../components/CommandPalette"; import Toaster from "../components/Toaster";
 import { useAuth } from "../context/AuthContext"; import PlanBanner from "../components/PlanBanner"; import UpdateBanner from "../components/UpdateBanner"; import TutorialCoach from "../components/TutorialCoach"; import { TutorialProvider } from "../context/TutorialContext"; import CompanySwitcher from "../components/CompanySwitcher"; import { cn } from "../lib/utils";
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
+  const { user } = useAuth();
   return (<nav className="flex-1 overflow-y-auto px-3 pb-3 space-y-4" aria-label="Main">{NAV_GROUPS.map((g, gi) => <div key={gi}>
     {g.title && <div className="px-3 pb-1.5 text-xs font-medium text-sidebar-muted/80">{g.title}</div>}
-    <div className="space-y-0.5">{g.items.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === "/"} onClick={onNavigate} className={({ isActive }) => cn("relative flex items-center gap-3 rounded-md px-3 py-1.5 text-sm font-medium transition-colors", isActive ? "text-white" : "text-sidebar-muted hover:text-white hover:bg-white/5")}>
+    <div className="space-y-0.5">{g.items.filter(([to]) => canSee(to, user?.role)).map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === "/"} onClick={onNavigate} className={({ isActive }) => cn("relative flex items-center gap-3 rounded-md px-3 py-1.5 text-sm font-medium transition-colors", isActive ? "text-white" : "text-sidebar-muted hover:text-white hover:bg-white/5")}>
       {({ isActive }) => <>{isActive && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-md bg-sidebar-accent ring-1 ring-white/10" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
         {isActive && <motion.span layoutId="nav-bar" className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-primary" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
         <Icon className={cn("relative size-4 shrink-0", isActive && "text-primary")} aria-hidden /><span className="relative">{label}</span></>}</NavLink>)}</div></div>)}</nav>);

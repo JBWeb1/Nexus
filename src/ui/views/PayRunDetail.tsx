@@ -7,7 +7,12 @@ import StatusPill from "../components/StatusPill"; import { formatMoney } from "
 const R = (n) => formatMoney(n);
 const monthName = (p: string) => new Date(String(p).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "UTC" });
 
+import { useAuth } from "../context/AuthContext"; import { canSee } from "../layouts/nav";
 export default function PayRunDetail() {
+  const { user } = useAuth(); if (user && !canSee("/payroll", user.role)) return <div className="space-y-6"><h1 className="font-display text-3xl">Payroll</h1><Panel><p className="text-sm">Only owners, admins and accountants can open payroll.</p></Panel></div>;
+  return <PayRunInner />;
+}
+function PayRunInner() {
   const { id } = useParams(); const nav = useNavigate(); const [d, setD] = useState(null); const [error, setError] = useState(null); const [busy, setBusy] = useState(false);
   const [banks, setBanks] = useState([]); const [bank, setBank] = useState(""); const [edit, setEdit] = useState(null);
   const load = () => api.get(`/pay-runs/${id}`).then(setD).catch((e) => setError(e.message));

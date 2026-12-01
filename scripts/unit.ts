@@ -165,6 +165,8 @@ const throws = (f: () => void) => { try { f(); return false; } catch (e: any) { 
     const bad = (k, t) => { try { checkTarget(k, t); return false; } catch { return true; } };
     ok('connection addresses: https only, Slack and Teams must be their own services', bad('WEBHOOK', 'http://example.com') && bad('SLACK', 'https://example.com/x') && bad('TEAMS', 'https://evil.example/hook') && bad('WEBHOOK', 'https://user:pw@example.com') && bad('EMAIL', 'nope')
       && !bad('SLACK', 'https://hooks.slack.com/services/T0/B0/xyz') && !bad('TEAMS', 'https://prod-01.westeurope.logic.azure.com/workflows/abc') && !bad('WEBHOOK', 'https://hooks.zapier.com/hooks/catch/1/abc'));
+    { const env = process.env.NODE_ENV; (process.env as any).NODE_ENV = 'production'; delete process.env.ALLOW_LOCAL_APP_TARGETS;
+      ok('in production, connections to http:// or localhost are refused', bad('WEBHOOK', 'http://127.0.0.1:4598/x') && bad('SLACK', 'http://localhost/slack')); (process.env as any).NODE_ENV = env; }
     ok('the stored hint hides most of the address', checkTarget('WEBHOOK', 'https://hooks.zapier.com/hooks/catch/123456/abcdef').hint === 'hooks.zapier.com/hooks/c…cdef');
     const sig = sign('whsec_test', '{"a":1}', 1700000000); ok('webhook signature is HMAC-SHA256 of "t.body"', sig === `t=1700000000,v1=${crypto.createHmac('sha256', 'whsec_test').update('1700000000.{"a":1}').digest('hex')}`);
     ok('messages for people read naturally', describe({ type: 'invoice.paid', data: { number: 'INV-0042', total: 3450, contact: 'Bean There' } }).title.includes('INV-0042 paid in full'));

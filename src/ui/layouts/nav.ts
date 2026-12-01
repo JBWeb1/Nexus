@@ -9,3 +9,6 @@ export const NAV_GROUPS: { title: string | null; items: [string, string, LucideI
   { title: "Books", items: [["/reports", "Reports", BarChart3], ["/vat201", "VAT201", Percent], ["/month-end", "Month-end", CalendarCheck], ["/accounts", "Chart of accounts", BookOpen]] },
   { title: "Workspace", items: [["/apps", "Apps", Blocks], ["/learn", "Learn", GraduationCap], ["/notes", "Notes", StickyNote], ["/trust", "Trust & security", ShieldCheck], ["/activity", "Activity", History], ["/companies", "Companies", Building2], ["/billing", "Billing", CreditCard], ["/setup", "Settings", Settings]] },
 ];
+/** Screens only some roles can use. Hidden from everyone else's menu and search. */
+export const NAV_ROLES: Record<string, string[]> = { "/payroll": ["OWNER", "ADMIN", "ACCOUNTANT"], "/activity": ["OWNER", "ADMIN", "ACCOUNTANT"], "/apps": ["OWNER", "ADMIN"] };
+export const canSee = (path: string, role?: string | null) => !NAV_ROLES[path] || (!!role && NAV_ROLES[path].includes(role));

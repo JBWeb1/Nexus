@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"; import { Link } from "@/ui/lib/router";
 import { Webhook, MessageSquare, Mail, CalendarDays, HardDrive, ShoppingBag, KeyRound, Copy, Check } from "lucide-react";
 import { api } from "../api/client"; import Panel from "../components/Panel"; import Button from "../components/Button"; import ErrorNote from "../components/ErrorNote";
-import { toast } from "../components/Toaster"; import { SkeletonRows } from "../components/ui/skeleton"; import Suggestions from "../components/Suggestions";
+import { toast } from "../components/Toaster"; import { SkeletonRows } from "../components/ui/skeleton"; import Suggestions from "../components/Suggestions"; import { useAuth } from "../context/AuthContext"; import { canSee } from "../layouts/nav";
 
 const when = (d) => (d ? new Date(d).toLocaleString("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never");
 const KIND = { WEBHOOK: { label: "Zapier, Make or webhook", icon: Webhook, help: "Paste the address from Zapier (Webhooks by Zapier › Catch Hook), Make (Custom webhook), n8n or your own server." },
@@ -19,6 +19,10 @@ function CopyBox({ value, label }) {
 }
 
 export default function AppsView() {
+  const { user } = useAuth(); if (user && !canSee("/apps", user.role)) return <div className="space-y-6"><h1 className="font-display text-3xl">Apps</h1><Panel><p className="text-sm">Only owners and admins can connect Nexus to other apps. Ask the company owner if you need something connected.</p></Panel><Suggestions /></div>;
+  return <AppsInner />;
+}
+function AppsInner() {
   const [d, setD] = useState(null); const [error, setError] = useState(null);
   const load = () => api.get("/apps").then(setD).catch((e) => setError(e.message));
   useEffect(() => { load(); const g = new URLSearchParams(window.location.search).get("google"); if (g === "connected") toast("Google Drive connected"); if (g === "failed") setError("Google Drive was not connected. Please try again."); }, []);

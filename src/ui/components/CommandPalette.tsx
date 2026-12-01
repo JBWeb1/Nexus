@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react"; import { AnimatePresence, motion } from "framer-motion"; import { Search, CornerDownLeft, Plus } from "lucide-react";
-import { useNavigate } from "@/ui/lib/router"; import { NAV_GROUPS } from "../layouts/nav"; import { cn } from "../lib/utils";
+import { useNavigate } from "@/ui/lib/router"; import { NAV_GROUPS, canSee } from "../layouts/nav"; import { useAuth } from "../context/AuthContext"; import { cn } from "../lib/utils";
 
 const ACTIONS: [string, string, string][] = [
   ["/invoices/new", "New invoice", "invoice bill customer sell"], ["/quotes/new", "New quote", "quotation estimate"], ["/bills/new", "New bill", "supplier expense purchase"],
@@ -13,10 +13,11 @@ type Item = { to: string; label: string; group: string; keywords: string; Icon?:
 /** Ctrl+K / ⌘K: jump to any screen or start any common task by typing a few letters. */
 export default function CommandPalette() {
   const [open, setOpen] = useState(false); const [q, setQ] = useState(""); const [sel, setSel] = useState(0); const nav = useNavigate(); const input = useRef<HTMLInputElement>(null);
+  const { user } = useAuth();
   const items: Item[] = useMemo(() => [
     ...ACTIONS.map(([to, label, keywords]) => ({ to, label, keywords, group: "Do", Icon: Plus })),
-    ...NAV_GROUPS.flatMap((g) => g.items.map(([to, label, Icon]) => ({ to, label, Icon, keywords: g.title || "", group: "Go to" }))),
-  ], []);
+    ...NAV_GROUPS.flatMap((g) => g.items.filter(([to]) => canSee(to, user?.role)).map(([to, label, Icon]) => ({ to, label, Icon, keywords: g.title || "", group: "Go to" }))),
+  ], [user?.role]);
   const shown = useMemo(() => { const t = q.trim().toLowerCase(); if (!t) return items; const words = t.split(/\s+/);
     return items.filter((i) => words.every((w) => `${i.label} ${i.keywords}`.toLowerCase().includes(w))); }, [q, items]);
   useEffect(() => {

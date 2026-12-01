@@ -106,7 +106,7 @@ them unreadable, so connections must then be set up again (as with two-factor).
 
 ## Development and build-only settings
 
-`NODE_ENV`, `DISABLE_RATE_LIMIT`, `MAIL_OUTBOX_DIR`, `UPLOAD_DIR`, `DB_POOL_MAX`, `SKIP_MIGRATIONS`, `NEXUS_VERSION`,
+`NODE_ENV`, `DISABLE_RATE_LIMIT`, `ALLOW_LOCAL_APP_TARGETS` (tests only: lets Apps send to http://localhost; never set it on a real server), `MAIL_OUTBOX_DIR`, `UPLOAD_DIR`, `DB_POOL_MAX`, `SKIP_MIGRATIONS`, `NEXUS_VERSION`,
 `NEXUS_COMMIT`, `NEXUS_BUILT_AT`, `NEXUS_MIGRATIONS` and the `UPDATE_*` settings are described in DEPLOY.md and the
 README. None of them is a secret, except `UPDATE_CHECK_TOKEN`, a GitHub token used only if your releases are private.
 

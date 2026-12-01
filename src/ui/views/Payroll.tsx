@@ -2,7 +2,7 @@
 // Payroll: monthly pay runs, employees, a salary calculator and the payroll settings (SDL, PAYE reference).
 import { useEffect, useState } from "react"; import { Link, useNavigate } from "@/ui/lib/router";
 import { api } from "../api/client"; import Panel from "../components/Panel"; import Button from "../components/Button"; import ErrorNote from "../components/ErrorNote";
-import StatusPill from "../components/StatusPill"; import { formatMoney } from "../components/Money"; import { toast } from "../components/Toaster"; import { SkeletonRows } from "../components/ui/skeleton";
+import StatusPill from "../components/StatusPill"; import { useAuth } from "../context/AuthContext"; import { canSee } from "../layouts/nav"; import { formatMoney } from "../components/Money"; import { toast } from "../components/Toaster"; import { SkeletonRows } from "../components/ui/skeleton";
 
 const R = (n) => formatMoney(n);
 const monthName = (p: string) => new Date(String(p).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -10,6 +10,13 @@ const thisMonth = () => new Date().toISOString().slice(0, 7);
 const TABS = [["runs", "Pay runs"], ["people", "Employees"], ["calc", "Salary calculator"], ["settings", "Settings"]] as const;
 
 export default function Payroll() {
+  const { user } = useAuth(); if (user && !canSee("/payroll", user.role)) return <NoAccess title="Payroll" who="owners, admins and accountants" />;
+  return <PayrollInner />;
+}
+function NoAccess({ title, who }: { title: string; who: string }) {
+  return (<div className="space-y-6"><h1 className="font-display text-3xl">{title}</h1><Panel><p className="text-sm">Only {who} can open {title.toLowerCase()}. Ask the company owner if you need access.</p></Panel></div>);
+}
+function PayrollInner() {
   const [tab, setTab] = useState<string>("runs"); const [error, setError] = useState(null);
   useEffect(() => { const h = typeof window !== "undefined" ? window.location.hash.slice(1) : ""; if (TABS.some(([k]) => k === h)) setTab(h); }, []);
   const go = (k) => { setTab(k); if (typeof window !== "undefined") history.replaceState(null, "", `#${k}`); };

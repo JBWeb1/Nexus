@@ -26,7 +26,9 @@ const RETRY_MIN = [1, 5, 30, 120, 720];
 const money = (n) => `R ${Number(n || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ── Where events may go ─────────────────────────────────────────────────────────────────────────────
-const prod = () => process.env.NODE_ENV === 'production';
+// Production refuses http:// and private-network addresses. ALLOW_LOCAL_APP_TARGETS=1 lifts that for automated tests
+// against a stand-in on the same machine; never set it on a real server.
+const prod = () => process.env.NODE_ENV === 'production' && process.env.ALLOW_LOCAL_APP_TARGETS !== '1';
 /** Checks an address before it is saved. Webhooks and chat hooks must be https (http://localhost is allowed only in development). */
 export function checkTarget(kind: string, target: string): { target: string; hint: string } {
   const t = String(target || '').trim(); if (!t) throw Object.assign(new Error('Enter the address'), { status: 400 });

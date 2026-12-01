@@ -39,6 +39,8 @@ jobs:
       - run: npm run secrets -- --into .env
       # Address lookups in the tests go to a stand-in geocoder that the regression suite runs itself.
       - run: echo "GEOCODER_URL=http://127.0.0.1:4599" >> .env
+      # The Apps tests send webhooks to a stand-in on this machine, which production otherwise refuses.
+      - run: echo "ALLOW_LOCAL_APP_TARGETS=1" >> .env
       - run: npm run typecheck
       - run: npm run test:unit
       - name: Create database and apply migrations
